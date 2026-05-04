@@ -1,0 +1,53 @@
+version: '3.9'
+
+services:
+  localstack:
+    image: localstack/localstack:3.4
+    container_name: localstack
+    ports:
+      - "4566:4566"
+      - "4510-4559:4510-4559"
+    environment:
+      SERVICES:         s3,sqs,sns,dynamodb,ses,secretsmanager,ssm,cloudwatch,logs,events,lambda
+      DEFAULT_REGION:   ap-south-1
+      DEBUG:            0
+      DATA_DIR:         /var/lib/localstack/data
+      PERSISTENCE:      1
+      LAMBDA_EXECUTOR:  local
+    volumes:
+      - localstack-data:/var/lib/localstack
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4566/_localstack/health"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  # Auto-setup all resources when localstack is healthy
+  setup:
+    image: node:20-alpine
+    container_name: aws-setup
+    working_dir: /app
+    volumes:
+      - .:/app
+    command: sh -c "npm install --silent && node scripts/setup-aws.js"
+    environment:
+      NODE_ENV:              development
+      AWS_REGION:            ap-south-1
+      AWS_ACCESS_KEY_ID:     test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_ENDPOINT_URL:      http://localstack:4566
+      JWT_SECRET:            dev-jwt-secret-min-32-chars-here!
+      S3_BUCKET_UPLOADS:     app-uploads
+      S3_BUCKET_REPORTS:     app-reports
+      DYNAMO_TABLE_USERS:    users
+      DYNAMO_TABLE_SESSIONS: sessions
+      DYNAMO_TABLE_EVENTS:   events
+    depends_on:
+      localstack:
+        condition: service_healthy
+
+volumes:
+  localstack-data:
+    driver: local
